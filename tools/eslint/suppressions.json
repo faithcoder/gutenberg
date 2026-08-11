@@ -4718,7 +4718,7 @@
 			"count": 1
 		}
 	},
-	"packages/components/src/context/test/context-system-provider.jsx": {
+	"packages/components/src/context/test/context-system-provider.jsdom.test.jsx": {
 		"no-restricted-imports": {
 			"count": 1
 		},
@@ -4969,7 +4969,7 @@
 			"count": 1
 		}
 	},
-	"packages/components/src/utils/hooks/test/use-cx.jsx": {
+	"packages/components/src/utils/hooks/test/use-cx.jsdom.test.jsx": {
 		"no-restricted-imports": {
 			"count": 3
 		},
@@ -4992,7 +4992,7 @@
 			"count": 1
 		}
 	},
-	"packages/components/src/utils/test/polymorphic-element.tsx": {
+	"packages/components/src/utils/test/polymorphic-element.jsdom.test.tsx": {
 		"no-restricted-imports": {
 			"count": 1
 		}
@@ -8220,7 +8220,7 @@
 			"count": 2
 		}
 	},
-	"packages/ui/src/utils/test/use-deprioritized-initial-focus.test.tsx": {
+	"packages/ui/src/utils/test/use-deprioritized-initial-focus.jsdom.test.tsx": {
 		"react-hooks/refs": {
 			"count": 2
 		}
