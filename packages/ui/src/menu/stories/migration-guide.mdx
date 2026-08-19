@@ -1,0 +1,137 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+
+<Meta title="Design System/Components/Menu/Migration Guide" />
+
+# Migrating extensible menus
+
+When a menu accepts items through SlotFill or another extension API, the menu
+owner must render every item with components from the same `@wordpress/ui`
+bundle as the `Menu.Root`.
+
+In Gutenberg, `@wordpress/ui` can be bundled into each consuming package. A
+`Menu.Item` imported by an extension can therefore use a different React
+context from the owning menu, even when both imports resolve to the same
+package version. Do not pass Menu context through an extension API or ask
+extensions to import Menu parts directly.
+
+## Pass an item renderer through the slot
+
+Keep the extension-facing API stable. Pass an adapter owned by the menu host
+through the slot's fill props, and let fills use that adapter unless they
+explicitly provide another component.
+
+```jsx
+function ExtensibleMenu() {
+	return (
+		<Menu.Root>
+			<Menu.Trigger>Options</Menu.Trigger>
+			<Menu.Popup>
+				<ActionItem.Slot
+					name="core/plugin-more-menu"
+					fillProps={ { as: MenuItemAdapter } }
+				/>
+			</Menu.Popup>
+		</Menu.Root>
+	);
+}
+```
+
+The fill continues to use its existing public component. It does not need to
+know which menu implementation renders it.
+
+```jsx
+<ActionItem name="core/plugin-more-menu" onClick={ openSettings }>
+	Settings
+</ActionItem>
+```
+
+## Adapt the legacy item contract
+
+The host-owned adapter translates the extension API into Menu's structured
+content and item variants. Keep this translation next to the menu being
+migrated because legacy contracts differ between extension points.
+
+```jsx
+function MenuItemAdapter( {
+	'aria-checked': ariaChecked,
+	children,
+	href,
+	icon,
+	info,
+	onClick,
+	role,
+	target,
+	...props
+} ) {
+	const content = (
+		<>
+			<Menu.ItemLabel>{ children }</Menu.ItemLabel>
+			{ info && <Menu.ItemDescription>{ info }</Menu.ItemDescription> }
+		</>
+	);
+	const prefix = icon ? <Icon icon={ icon } /> : undefined;
+
+	if ( role === 'menuitemcheckbox' ) {
+		return (
+			<Menu.CheckboxItem
+				checked={ Boolean( ariaChecked ) }
+				onCheckedChange={ () => onClick?.() }
+				prefix={ prefix }
+				{ ...props }
+			>
+				{ content }
+			</Menu.CheckboxItem>
+		);
+	}
+
+	if ( href ) {
+		return (
+			<Menu.LinkItem
+				href={ href }
+				onClick={ onClick }
+				openInNewTab={ target === '_blank' }
+				prefix={ prefix }
+				{ ...props }
+			>
+				{ content }
+			</Menu.LinkItem>
+		);
+	}
+
+	return (
+		<Menu.Item onClick={ onClick } prefix={ prefix } { ...props }>
+			{ content }
+		</Menu.Item>
+	);
+}
+```
+
+Map only the legacy props supported by the extension point. For example, use a
+checkbox item only when the existing API defines checked-state behavior. Do
+not infer radio groups or submenu relationships from presentation alone.
+
+## Handle custom item components deliberately
+
+Some extension APIs allow a fill to override the component supplied by the
+slot. The owning menu cannot translate an unknown component's props. If that
+contract must remain supported, define and test a separate adapter for each
+supported component. Do not render the unknown element directly: Menu cannot
+guarantee its role, accessible name, disabled state, or participation in
+keyboard navigation.
+
+Prefer a development warning when the menu encounters an unsupported override,
+and deprecate the escape hatch where the public API permits it.
+
+## Migration order
+
+1. Add a host-owned adapter for the existing extension API.
+2. Pass the adapter through the slot without changing the public fill API.
+3. Migrate the owning menu and its internal items to `@wordpress/ui`.
+4. Test built-in fills and third-party fills, including keyboard navigation,
+   checked states, links, disabled items, and menu dismissal.
+5. Deprecate legacy item-specific props only in a separate compatibility
+   change.
+
+See [the DropdownMenu migration tracker](https://github.com/WordPress/gutenberg/issues/61094)
+and [the editor Options menu migration](https://github.com/WordPress/gutenberg/pull/81564)
+for the first application of this pattern.
