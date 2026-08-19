@@ -1,7 +1,6 @@
 import { mergeProps, useRender } from '@base-ui/react';
 import clsx from 'clsx';
 import { forwardRef } from '@wordpress/element';
-import { useMenuItemContentContext } from './context';
 import styles from './style.module.css';
 import type { ItemDescriptionProps } from './types';
 
@@ -11,14 +10,12 @@ import type { ItemDescriptionProps } from './types';
  */
 const ItemDescription = forwardRef< HTMLSpanElement, ItemDescriptionProps >(
 	function MenuItemDescription( { className, id, render, ...props }, ref ) {
-		const itemContentContext = useMenuItemContentContext();
-
 		return useRender( {
 			defaultTagName: 'span',
 			ref,
 			render,
 			props: mergeProps< 'span' >( props, {
-				id: id ?? itemContentContext?.descriptionId,
+				id,
 				className: clsx( styles[ 'item-description' ], className ),
 			} ),
 		} );
