@@ -4,6 +4,27 @@ function generateRandomNumber() {
 	return Math.round( 1 + Math.random() * ( Number.MAX_SAFE_INTEGER - 1 ) );
 }
 
+function defer() {
+	let resolve;
+	const deferred = new Promise( ( res ) => {
+		resolve = res;
+	} );
+	deferred.resolve = resolve;
+	return deferred;
+}
+
+async function openTaxonomyPanel( page, name ) {
+	await test.step( `open the ${ name } panel`, async () => {
+		const panelToggle = page.getByRole( 'button', { name } );
+
+		if (
+			( await panelToggle.getAttribute( 'aria-expanded' ) ) === 'false'
+		) {
+			await panelToggle.click();
+		}
+	} );
+}
+
 test.describe( 'Taxonomies', () => {
 	test.beforeEach( async ( { admin, editor } ) => {
 		await admin.createNewPost();
@@ -14,16 +35,7 @@ test.describe( 'Taxonomies', () => {
 		editor,
 		page,
 	} ) => {
-		// Open the Document -> Categories panel.
-		const panelToggle = page.getByRole( 'button', {
-			name: 'Categories',
-		} );
-
-		if (
-			( await panelToggle.getAttribute( 'aria-expanded' ) ) === 'false'
-		) {
-			await panelToggle.click();
-		}
+		await openTaxonomyPanel( page, 'Categories' );
 
 		await page
 			.getByRole( 'button', {
@@ -62,16 +74,7 @@ test.describe( 'Taxonomies', () => {
 		editor,
 		page,
 	} ) => {
-		// Open the Document -> Tags panel.
-		const panelToggle = page.getByRole( 'button', {
-			name: 'Tags',
-		} );
-
-		if (
-			( await panelToggle.getAttribute( 'aria-expanded' ) ) === 'false'
-		) {
-			await panelToggle.click();
-		}
+		await openTaxonomyPanel( page, 'Tags' );
 
 		const tagName = 'tag-' + generateRandomNumber();
 		// Selected tags are rendered as chips, each with a remove button.
@@ -100,16 +103,7 @@ test.describe( 'Taxonomies', () => {
 		editor,
 		page,
 	} ) => {
-		// Open the Document -> Tags panel.
-		const panelToggle = page.getByRole( 'button', {
-			name: 'Tags',
-		} );
-
-		if (
-			( await panelToggle.getAttribute( 'aria-expanded' ) ) === 'false'
-		) {
-			await panelToggle.click();
-		}
+		await openTaxonomyPanel( page, 'Tags' );
 
 		const tagName = "tag'-" + generateRandomNumber();
 		// The chip label is unescaped, so it matches the typed name.
@@ -136,30 +130,18 @@ test.describe( 'Taxonomies', () => {
 	test( 'should show a new tag while it is being created and remove it when the request fails', async ( {
 		page,
 	} ) => {
-		// Open the Document -> Tags panel.
-		const panelToggle = page.getByRole( 'button', {
-			name: 'Tags',
-		} );
-
-		if (
-			( await panelToggle.getAttribute( 'aria-expanded' ) ) === 'false'
-		) {
-			await panelToggle.click();
-		}
+		await openTaxonomyPanel( page, 'Tags' );
 
 		// Hold the create request so the tag can be checked while it is still
 		// in flight, then fail it.
-		let failCreateRequest;
-		const createRequestHeld = new Promise( ( resolve ) => {
-			failCreateRequest = resolve;
-		} );
+		const heldCreateRequest = defer();
 		await page.route( '**/wp/v2/tags**', async ( route ) => {
 			if ( route.request().method() !== 'POST' ) {
 				await route.continue();
 				return;
 			}
 
-			await createRequestHeld;
+			await heldCreateRequest;
 			await route.fulfill( {
 				status: 500,
 				contentType: 'application/json',
@@ -183,11 +165,68 @@ test.describe( 'Taxonomies', () => {
 		// The tag shows before the request resolves.
 		await expect( tagChip ).toBeVisible();
 
-		failCreateRequest();
+		heldCreateRequest.resolve();
 
 		await expect( tagChip ).toBeHidden();
 		await expect( page.getByTestId( 'snackbar' ) ).toContainText(
 			'The tag could not be created.'
 		);
+	} );
+
+	test( 'should not assign a tag that was removed while it was being created', async ( {
+		editor,
+		page,
+		requestUtils,
+	} ) => {
+		await openTaxonomyPanel( page, 'Tags' );
+
+		// Hold the create request so the tag can be removed while it is still
+		// in flight.
+		const heldCreateRequest = defer();
+		await page.route( '**/wp/v2/tags**', async ( route ) => {
+			if ( route.request().method() !== 'POST' ) {
+				await route.continue();
+				return;
+			}
+
+			await heldCreateRequest;
+			await route.continue();
+		} );
+
+		const tagName = 'tag-' + generateRandomNumber();
+		const tagChip = page.getByRole( 'button', {
+			name: `Remove ${ tagName }`,
+		} );
+
+		await page.getByRole( 'combobox', { name: 'Add tag' } ).fill( tagName );
+		await page
+			.getByRole( 'option', { name: `Create: ${ tagName }` } )
+			.click();
+
+		await expect( tagChip ).toBeVisible();
+
+		await tagChip.click();
+		await expect( tagChip ).toBeHidden();
+
+		const createResponse = page.waitForResponse(
+			( response ) =>
+				response.request().method() === 'POST' &&
+				/\/wp\/v2\/tags/.test( response.url() )
+		);
+		heldCreateRequest.resolve();
+		await createResponse;
+
+		await editor.canvas
+			.getByRole( 'textbox', { name: 'Add title' } )
+			.fill( 'Hello World' );
+		const postId = await editor.publishPost();
+
+		// The created tag is not assigned back to the post.
+		await expect( tagChip ).toBeHidden();
+
+		const post = await requestUtils.rest( {
+			path: `/wp/v2/posts/${ postId }`,
+		} );
+		expect( post.tags ).toEqual( [] );
 	} );
 } );

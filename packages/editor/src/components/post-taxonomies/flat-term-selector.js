@@ -71,6 +71,7 @@ export function FlatTermSelector( { slug } ) {
 	const [ inputValue, setInputValue ] = useState( '' );
 	const [ suggestions, setSuggestions ] = useState( EMPTY_ARRAY );
 	const lastSearchRef = useRef( '' );
+	const pendingTermsRef = useRef( new Set() );
 	const registry = useRegistry();
 
 	const { editPost } = useDispatch( editorStore );
@@ -224,6 +225,11 @@ export function FlatTermSelector( { slug } ) {
 			.filter( ( item ) => ! isPendingTerm( item ) )
 			.map( itemToTermId );
 
+		// Only the terms still shown are worth assigning once they are created.
+		pendingTermsRef.current = new Set(
+			selectedTerms.filter( isPendingTerm ).map( ( item ) => item.value )
+		);
+
 		if ( newValues.length !== values.length ) {
 			speak(
 				newValues.length > values.length
@@ -245,10 +251,17 @@ export function FlatTermSelector( { slug } ) {
 			value: PENDING_TERM_PREFIX + newTermName,
 			label: newTermName,
 		};
+		pendingTermsRef.current.add( pendingTerm.value );
 		setValues( [ ...selectedTerms, pendingTerm ] );
 
 		try {
 			const savedTerm = await findOrCreateTerm( newTermName );
+
+			// The term was removed while it was being created.
+			if ( ! pendingTermsRef.current.has( pendingTerm.value ) ) {
+				return;
+			}
+
 			setValues( ( currentValues ) =>
 				currentValues.map( ( item ) =>
 					item.value === pendingTerm.value ? savedTerm : item
