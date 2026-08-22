@@ -132,4 +132,62 @@ test.describe( 'Taxonomies', () => {
 
 		await expect( tagChip ).toBeVisible();
 	} );
+
+	test( 'should show a new tag while it is being created and remove it when the request fails', async ( {
+		page,
+	} ) => {
+		// Open the Document -> Tags panel.
+		const panelToggle = page.getByRole( 'button', {
+			name: 'Tags',
+		} );
+
+		if (
+			( await panelToggle.getAttribute( 'aria-expanded' ) ) === 'false'
+		) {
+			await panelToggle.click();
+		}
+
+		// Hold the create request so the tag can be checked while it is still
+		// in flight, then fail it.
+		let failCreateRequest;
+		const createRequestHeld = new Promise( ( resolve ) => {
+			failCreateRequest = resolve;
+		} );
+		await page.route( '**/wp/v2/tags**', async ( route ) => {
+			if ( route.request().method() !== 'POST' ) {
+				await route.continue();
+				return;
+			}
+
+			await createRequestHeld;
+			await route.fulfill( {
+				status: 500,
+				contentType: 'application/json',
+				body: JSON.stringify( {
+					code: 'internal_server_error',
+					message: 'The tag could not be created.',
+				} ),
+			} );
+		} );
+
+		const tagName = 'tag-' + generateRandomNumber();
+		const tagChip = page.getByRole( 'button', {
+			name: `Remove ${ tagName }`,
+		} );
+
+		await page.getByRole( 'combobox', { name: 'Add tag' } ).fill( tagName );
+		await page
+			.getByRole( 'option', { name: `Create: ${ tagName }` } )
+			.click();
+
+		// The tag shows before the request resolves.
+		await expect( tagChip ).toBeVisible();
+
+		failCreateRequest();
+
+		await expect( tagChip ).toBeHidden();
+		await expect( page.getByTestId( 'snackbar' ) ).toContainText(
+			'The tag could not be created.'
+		);
+	} );
 } );

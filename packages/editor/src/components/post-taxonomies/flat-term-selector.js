@@ -38,6 +38,9 @@ const DEFAULT_QUERY = {
 	context: 'view',
 };
 
+const CREATE_TERM_VALUE = '__create__';
+const PENDING_TERM_PREFIX = '__pending__:';
+
 /**
  * Maps a term record to the `{ value, label }` shape the select works with.
  *
@@ -53,12 +56,7 @@ const itemToTermId = ( item ) => Number( item.value );
 const isSameTerm = ( termA, termB ) => termA.value === termB.value;
 const isSameTermName = ( nameA, nameB ) =>
 	nameA.toLowerCase() === nameB.toLowerCase();
-
-/**
- * Value of the item that creates a term out of the typed name. Terms are
- * otherwise keyed by their id.
- */
-const CREATE_TERM_VALUE = '__create__';
+const isPendingTerm = ( item ) => item.value.startsWith( PENDING_TERM_PREFIX );
 
 /**
  * Renders a flat term selector component.
@@ -214,18 +212,17 @@ export function FlatTermSelector( { slug } ) {
 		editPost( { [ taxonomy.rest_base ]: newTermIds } );
 	}
 
-	function onChange( newValues ) {
+	async function onChange( newValues ) {
 		const hasCreatableItem = newValues.some(
 			( item ) => item.value === CREATE_TERM_VALUE
 		);
 		const selectedTerms = newValues.filter(
 			( item ) => item.value !== CREATE_TERM_VALUE
 		);
-		const selectedTermIds = selectedTerms.map( itemToTermId );
-
-		// Optimistically update term values.
-		// The selector will always re-fetch terms later.
-		setValues( selectedTerms );
+		// Terms that are still being created have no id to assign yet.
+		const selectedTermIds = selectedTerms
+			.filter( ( item ) => ! isPendingTerm( item ) )
+			.map( itemToTermId );
 
 		if ( newValues.length !== values.length ) {
 			speak(
@@ -236,26 +233,40 @@ export function FlatTermSelector( { slug } ) {
 			);
 		}
 
+		// Optimistically update term values.
+		// The selector will always re-fetch terms later.
 		if ( ! hasCreatableItem ) {
+			setValues( selectedTerms );
 			onUpdateTerms( selectedTermIds );
 			return;
 		}
 
-		findOrCreateTerm( newTermName )
-			.then( ( savedTerm ) => {
-				setValues( [ ...selectedTerms, savedTerm ] );
-				onUpdateTerms( [
-					...selectedTermIds,
-					itemToTermId( savedTerm ),
-				] );
-			} )
-			.catch( ( error ) => {
-				createErrorNotice( error.message, {
-					type: 'snackbar',
-				} );
-				// In case of a failure, only assign the existing terms.
-				onUpdateTerms( selectedTermIds );
+		const pendingTerm = {
+			value: PENDING_TERM_PREFIX + newTermName,
+			label: newTermName,
+		};
+		setValues( [ ...selectedTerms, pendingTerm ] );
+
+		try {
+			const savedTerm = await findOrCreateTerm( newTermName );
+			setValues( ( currentValues ) =>
+				currentValues.map( ( item ) =>
+					item.value === pendingTerm.value ? savedTerm : item
+				)
+			);
+			onUpdateTerms( [ ...selectedTermIds, itemToTermId( savedTerm ) ] );
+		} catch ( error ) {
+			createErrorNotice( error.message, {
+				type: 'snackbar',
 			} );
+			// In case of a failure, only assign the existing terms.
+			setValues( ( currentValues ) =>
+				currentValues.filter(
+					( item ) => item.value !== pendingTerm.value
+				)
+			);
+			onUpdateTerms( selectedTermIds );
+		}
 	}
 
 	function appendTerm( newTerm ) {
