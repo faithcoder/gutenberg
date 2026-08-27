@@ -61,7 +61,7 @@ const ariakitUtilsDir = path.dirname(
 	} )
 );
 
-module.exports = {
+const commonProjectConfig = {
 	rootDir: ROOT_DIR,
 	moduleNameMapper: {
 		/**
@@ -93,7 +93,6 @@ module.exports = {
 			'packages/$1/src',
 	},
 	preset: require.resolve( '@wordpress/jest-preset-default' ),
-	testEnvironment: require.resolve( 'jest-environment-jsdom' ),
 	setupFiles: [
 		'<rootDir>/test/unit/config/global-mocks.js',
 		'<rootDir>/test/unit/config/gutenberg-env.js',
@@ -102,9 +101,6 @@ module.exports = {
 		'<rootDir>/test/unit/config/testing-library.js',
 		'<rootDir>/test/unit/mocks/match-media.js',
 	],
-	testEnvironmentOptions: {
-		url: 'http://localhost/',
-	},
 	testLocationInResults: true,
 	testPathIgnorePatterns: [
 		'/\\.git($|/)',
@@ -133,6 +129,30 @@ module.exports = {
 		escapeString: false,
 		printBasicPrototype: false,
 	},
+};
+
+module.exports = {
+	rootDir: ROOT_DIR,
+	projects: [
+		{
+			...commonProjectConfig,
+			displayName: 'node',
+			testEnvironment: 'node',
+			testPathIgnorePatterns: [
+				...commonProjectConfig.testPathIgnorePatterns,
+				'\\.(?:browser|jsdom)\\.test\\.[jt]sx?$',
+			],
+		},
+		{
+			...commonProjectConfig,
+			displayName: 'jsdom',
+			testEnvironment: require.resolve( 'jest-environment-jsdom' ),
+			testEnvironmentOptions: {
+				url: 'http://localhost/',
+			},
+			testMatch: [ '**/*.jsdom.test.[jt]s?(x)' ],
+		},
+	],
 	watchPlugins: [
 		require.resolve( 'jest-watch-typeahead/filename' ),
 		require.resolve( 'jest-watch-typeahead/testname' ),
