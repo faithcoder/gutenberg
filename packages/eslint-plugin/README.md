@@ -76,6 +76,8 @@ Finally, this ruleset also includes an optional integration with the [`@typescri
 npm install typescript --save-dev
 ```
 
+Without it, `.ts` and `.tsx` files are parsed by ESLint's default parser, which does not understand TypeScript syntax.
+
 There is also `recommended-with-formatting` ruleset for projects that want to ensure that [Prettier](https://prettier.io) and [TypeScript](https://www.typescriptlang.org) integration is never activated. This preset has the native ESLint code formatting rules enabled instead.
 
 ### Rulesets
