@@ -4,7 +4,7 @@
 
 ### Bug Fixes
 
--   Gallery: Translate the `image_default_link_type` option into the block's own link values, so the Link control shows the matching option as selected on sites where that option is set to Media File or Attachment Page ([#82157](https://github.com/WordPress/gutenberg/pull/82157)).
+-   Gallery: Read the WordPress link values `file` and `post` as the block's own `media` and `attachment`, in both the editor and the front end, so the Link control shows the matching option as selected on sites where `image_default_link_type` is set. Stored content is left as it is ([#82157](https://github.com/WordPress/gutenberg/pull/82157)).
 
 ### Internal
 
