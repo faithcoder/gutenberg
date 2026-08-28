@@ -734,7 +734,8 @@ describe( 'ToolsPanel', () => {
 			expect( context.registerPanelItem ).toHaveBeenCalledTimes( 1 );
 			// deregisterPanelItem is called, given that we have switched panels.
 			expect( context.deregisterPanelItem ).toHaveBeenCalledWith(
-				altControlProps.label
+				altControlProps.label,
+				expect.objectContaining( { label: altControlProps.label } )
 			);
 
 			// Simulate switching back to the original panelId, e.g. by selecting
@@ -802,23 +803,26 @@ describe( 'ToolsPanel', () => {
 			expect( context.deregisterPanelItem ).not.toHaveBeenCalled();
 
 			// Simulate another multi-selection where the panelId is `null`.
-			// Item should re-register itself after it deregistered as the
-			// multi-selection occurred.
+			// The item matched the panel throughout, so its registration
+			// stands and it should not churn through a deregister/register
+			// pair.
 			context.panelId = null;
 			rerender( <TestPanel /> );
-			expect( context.registerPanelItem ).toHaveBeenCalledTimes( 2 );
-			expect( context.deregisterPanelItem ).toHaveBeenCalledTimes( 1 );
+			expect( context.registerPanelItem ).toHaveBeenCalledTimes( 1 );
+			expect( context.deregisterPanelItem ).not.toHaveBeenCalled();
 
 			// Simulate a change in panel e.g. back to a single block selection
 			// Where the item's panelId is not a match.
 			context.panelId = '4321';
 			rerender( <TestPanel /> );
 
-			// As the item no longer matches the panelId it should not have
-			// registered again but instead deregistered.
+			// As the item no longer matches the panelId it should have
+			// deregistered, and unmounting it should not deregister a second
+			// time.
+			expect( context.deregisterPanelItem ).toHaveBeenCalledTimes( 1 );
 			unmount();
-			expect( context.registerPanelItem ).toHaveBeenCalledTimes( 2 );
-			expect( context.deregisterPanelItem ).toHaveBeenCalledTimes( 2 );
+			expect( context.registerPanelItem ).toHaveBeenCalledTimes( 1 );
+			expect( context.deregisterPanelItem ).toHaveBeenCalledTimes( 1 );
 		} );
 	} );
 
@@ -1419,6 +1423,50 @@ describe( 'ToolsPanel', () => {
 				'aria-disabled',
 				'true'
 			);
+		} );
+	} );
+
+	describe( 'reset all with values the reset leaves in place', () => {
+		// A default control has no obligation to clear itself: `onDeselect` and
+		// `resetAllFilter` are both optional, and a panel's `resetAll` need not
+		// know about every attribute. When the value survives, the control must
+		// stay resettable.
+		const renderSurvivingDefaultControl = () => {
+			return render(
+				<ToolsPanel label="Panel header" resetAll={ () => {} }>
+					<ToolsPanelItem
+						label="Survivor"
+						isShownByDefault
+						hasValue={ () => true }
+					>
+						<div>Survivor control</div>
+					</ToolsPanelItem>
+				</ToolsPanel>
+			);
+		};
+
+		it( 'should keep a default control resettable when its value survives', async () => {
+			renderSurvivingDefaultControl();
+
+			await openDropdownMenu();
+			await selectMenuItem( 'Reset all' );
+
+			expect(
+				await screen.findByRole( 'menuitem', { name: 'Reset all' } )
+			).toHaveAttribute( 'aria-disabled', 'false' );
+		} );
+
+		it( 'should keep offering to reset a default control whose value survives', async () => {
+			renderSurvivingDefaultControl();
+
+			await openDropdownMenu();
+			await selectMenuItem( 'Reset all' );
+
+			expect(
+				await screen.findByRole( 'menuitem', {
+					name: 'Reset Survivor',
+				} )
+			).toBeInTheDocument();
 		} );
 	} );
 
